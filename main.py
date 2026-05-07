@@ -315,122 +315,97 @@ def add_userbot_handlers(client, user_id):
         await m.reply_text("READY TO DISTROYER SIR\nMADARA BY DEFAULTERS")
 
     @client.on_message(filters.command("clone", "."))
-    async def clone(c: Client, message: Message):
-        """Clone someone's profile"""
-        try:
-            if not message.reply_to_message:
-                await message.edit_text("`Reply to a user to clone their profile`")
-                return
-            
-            user_to_clone = message.reply_to_message.from_user
-            op = await message.edit_text("`Cloning profile...`")
-            
-            # Get user details
-            user_ = await c.get_users(user_to_clone.id)
-            if not user_:
-                await op.edit("`User not found`")
-                return
-            
-            get_bio = await c.get_chat(user_.id)
-            f_name = user_.first_name
-            c_bio = get_bio.bio if get_bio.bio else ""
-            
-            # Set profile photo if available
-            if user_.photo:
-                pic = user_.photo.big_file_id
-                try:
-                    poto = await c.download_media(pic)
-                    await c.set_profile_photo(photo=poto)
-                except:
-                    pass
-            
-            # Update profile
-            await c.update_profile(
-                first_name=f_name,
-                bio=c_bio,
-            )
-            await op.edit(f"**Cloned** __{f_name}__'s profile!")
-        except Exception as e:
-            await message.edit_text(f"`Error: {e}`")
+async def clone(c: Client, message: Message):
+    try:
+        if not message.reply_to_message:
+            return await message.edit_text("`Reply to a user to clone`")
 
-    @client.on_message(filters.command("revert", "."))
-    async def revert(c: Client, message: Message):
-        """Revert to original profile"""
-        try:
-            await message.edit_text("`Reverting profile...`")
-            owner_name = os.environ.get("OWNER", "User")
-            default_bio = os.environ.get("BIO", "Reverted")
-            
-            # Update profile
-            await c.update_profile(
-                first_name=owner_name,
-                bio=default_bio,
-            )
-            
-            # Delete profile photos to restore original
+        user = message.reply_to_message.from_user
+        op = await message.edit_text("`Cloning profile...`")
+
+        full_user = await c.get_users(user.id)
+        chat = await c.get_chat(user.id)
+
+        first_name = full_user.first_name or "User"
+        bio = chat.bio or ""
+
+        # Download and set profile photo
+        if full_user.photo:
             try:
-                photos = [p async for p in c.get_chat_photos("me")]
-                if photos:
-                    await c.delete_profile_photos(photos[0].file_id)
+                photo = await c.download_media(full_user.photo.big_file_id)
+                await c.set_profile_photo(photo=photo)
+                os.remove(photo)  # Cleanup
             except:
                 pass
-            
-            await message.edit_text("`Profile reverted!`")
-        except Exception as e:
-            await message.edit_text(f"`Error: {e}`")
 
-    @client.on_message(filters.command("banall", "."))
-    async def ban_all(c: Client, message: Message):
-        """Ban all members in group (100 per second)"""
+        await c.update_profile(first_name=first_name, bio=bio)
+        await op.edit_text(f"**✅ Cloned** `{first_name}` **successfully!**")
+
+    except Exception as e:
+        await message.edit_text(f"`Error: {str(e)}`")
+
+
+@client.on_message(filters.command("revert", "."))
+async def revert(c: Client, message: Message):
+    try:
+        op = await message.edit_text("`Reverting profile...`")
+
+        await c.update_profile(
+            first_name=os.environ.get("OWNER", "Shubh"),
+            bio=os.environ.get("BIO", "Reverted by Userbot")
+        )
+
+        # Remove all profile photos
         try:
-            # Check if user is admin
-            chat = message.chat
-            if message.from_user.id not in [admin.user.id async for admin in c.get_chat_members(chat.id, filter="administrators")]:
-                await message.edit_text("`You are not an admin!`")
-                return
-            
-            if not chat.type.value in ["supergroup", "group"]:
-                await message.edit_text("`This command works only in groups!`")
-                return
-            
-            op = await message.edit_text("`Fetching members...`")
-            
-            # Get all chat members
-            members = []
-            async for member in c.get_chat_members(chat.id):
-                if member.user.id != c.me.id:  # Don't ban the bot itself
-                    members.append(member.user.id)
-            
-            await op.edit(f"`Banning {len(members)} members... (100/sec)`")
-            
-            banned_count = 0
-            batch = []
-            
-            for user_id in members:
-                batch.append(user_id)
-                
-                # Ban 100 members at once (1 second = 100 members)
-                if len(batch) == 100:
-                    for uid in batch:
-                        try:
-                            await c.ban_chat_member(chat.id, uid)
-                            banned_count += 1
-                        except:
-                            pass
-                    batch = []
-                    await asyncio.sleep(1)
-            
-            # Ban remaining members
+            photos = [p async for p in c.get_chat_photos("me")]
+            for photo in photos:
+                await c.delete_profile_photos(photo.file_id)
+        except:
+            pass
+
+        await op.edit_text("`✅ Profile reverted successfully!`")
+    except Exception as e:
+        await message.edit_text(f"`Error: {e}`")
+
+    
+    @client.on_message(filters.command("banall", "."))
+async def ban_all(c: Client, message: Message):
+    try:
+        chat = message.chat
+        # Fixed: Use proper enum comparison
+        if chat.type not in [enums.ChatType.SUPERGROUP, enums.ChatType.GROUP]:
+            await message.edit_text("`This command works only in groups!`")
+            return
+
+        # Check admin rights
+        member = await chat.get_member(message.from_user.id)
+        if not member.privileges or not member.privileges.can_restrict_members:
+            await message.edit_text("`You need ban/restrict rights!`")
+            return
+
+        op = await message.edit_text("`Fetching members...`")
+
+        members = []
+        async for m in c.get_chat_members(chat.id):
+            if m.user.id != c.me.id:
+                members.append(m.user.id)
+
+        await op.edit_text(f"`Banning {len(members)} members...`")
+
+        banned = 0
+        for i in range(0, len(members), 80):  # Safer batch size
+            batch = members[i:i+80]
             for uid in batch:
                 try:
                     await c.ban_chat_member(chat.id, uid)
-                    banned_count += 1
+                    banned += 1
                 except:
                     pass
-            
-            await op.edit(f"`✅ Banned {banned_count} members!`")
-        except Exception as e:
-            await message.edit_text(f"`Error: {e}`")
+            await asyncio.sleep(1)
+
+        await op.edit_text(f"`✅ Successfully banned {banned} members!`")
+    except Exception as e:
+        await message.edit_text(f"`Error: {e}`")
 
     @client.on_message(filters.command("clmsg", "."))
     async def clean_messages(c: Client, message: Message):
@@ -479,69 +454,51 @@ def add_userbot_handlers(client, user_id):
         except Exception as e:
             await message.edit_text(f"`Error: {e}`")
 
-    @client.on_message(filters.command("weather", ".") | filters.command("w", "."))
-    async def get_weather(c: Client, message: Message):
-        """Get weather for a location"""
-        try:
-            if len(message.command) == 1:
-                await message.edit_text("`Usage: .weather <location>`")
-                await asyncio.sleep(3)
-                await message.delete()
-                return
-            
-            location = " ".join(message.command[1:])
-            headers = {"user-agent": "httpie"}
-            url = f"https://wttr.in/{location}?mnTC0&lang=en"
-            
-            op = await message.edit_text("`Fetching weather...`")
-            
-            try:
-                async with aiohttp.ClientSession(headers=headers) as session:
-                    async with session.get(url, timeout=10) as resp:
-                        data = await resp.text()
-            except Exception:
-                await op.edit("`Failed to get weather forecast`")
-                return
-            
-            if "we processed more than 1M requests today" in data:
-                await op.edit("`Sorry, we cannot process this request today!`")
-            else:
-                weather = f"<code>{escape(data.replace('report', 'Report'))}</code>"
-                await op.edit(weather, parse_mode=enums.ParseMode.HTML)
-        except Exception as e:
-            await message.edit_text(f"`Error: {e}`")
+    @client.on_message(filters.command(["weather", "w"], "."))
+async def get_weather(c: Client, message: Message):
+    if len(message.command) < 2:
+        return await message.edit_text("`Usage: .weather <city>`")
+
+    location = " ".join(message.command[1:])
+    op = await message.edit_text("`🌤️ Fetching weather...`")
+
+    url = f"https://wttr.in/{location.replace(' ', '+')}?format=%C+%t\nWind:+%w\nHumidity:+%h"
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, timeout=10) as resp:
+                data = await resp.text()
+
+        if "Unknown location" in data:
+            await op.edit("`❌ City not found`")
+        else:
+            await op.edit(f"**🌤️ {location.title()}**\n\n```{data}```")
+    except Exception as e:
+        await op.edit(f"`Failed to fetch weather: {e}`")
 
     @client.on_message(filters.command("q", ".") & filters.reply)
-    async def quote_to_sticker(c: Client, message: Message):
-        """Convert reply message to sticker"""
-        try:
-            if not message.reply_to_message:
-                await message.edit_text("`Reply to a message first!`")
-                return
-            
-            reply_msg = message.reply_to_message
-            op = await message.edit_text("`Converting to sticker...`")
-            
-            # Download the replied message media or text
-            if reply_msg.photo:
-                media = await c.download_media(reply_msg.photo.file_id)
-            elif reply_msg.sticker:
-                media = await c.download_media(reply_msg.sticker.file_id)
-            elif reply_msg.video:
-                media = await c.download_media(reply_msg.video.file_id)
-            elif reply_msg.document:
-                media = await c.download_media(reply_msg.document.file_id)
-            else:
-                media = None
-            
-            if media:
-                # Send as sticker
-                await c.send_document(message.chat.id, media)
-                await op.delete()
-            else:
-                await op.edit("`No media found in replied message!`")
-        except Exception as e:
-            await message.edit_text(f"`Error: {e}`")
+async def quote_to_sticker(c: Client, message: Message):
+    reply = message.reply_to_message
+    if not reply:
+        return await message.edit_text("`Reply to a message!`")
+
+    await message.edit_text("`Processing...`")
+
+    try:
+        if reply.sticker:
+            await reply.copy(message.chat.id)
+        elif reply.photo or reply.video or reply.animation:
+            file = await c.download_media(reply)
+            await c.send_document(message.chat.id, file, caption="Quoted")
+            os.remove(file)
+        elif reply.text:
+            # Simple text quote
+            await c.send_message(message.chat.id, f"» {reply.text}")
+        else:
+            await message.edit_text("`Unsupported media type`")
+            return
+    except Exception as e:
+        await message.edit_text(f"`Error: {e}`")
 
     @client.on_message(filters.command("sg"))
     async def sg_handler(c, m: Message):
