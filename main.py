@@ -275,7 +275,7 @@ def add_userbot_handlers(client, user_id):
     async def raid_handler(c, m):
         text = m.text.strip().upper() if m.text else ""
         chat_id = m.chat.id
-
+        
         if text == TRIGGER_START:
             reply_message_id = m.reply_to_message.id if m.reply_to_message else None
             if reply_message_id is None:
@@ -314,13 +314,13 @@ def add_userbot_handlers(client, user_id):
         try:
             if not message.reply_to_message:
                 return await message.edit_text("`Reply to a user to clone`")
-            
+           
             user = message.reply_to_message.from_user
             op = await message.edit_text("`Cloning profile...`")
-            
+           
             full_user = await c.get_users(user.id)
             chat = await c.get_chat(user.id)
-            
+           
             first_name = full_user.first_name or "User"
             bio = chat.bio or ""
 
@@ -335,7 +335,6 @@ def add_userbot_handlers(client, user_id):
 
             await c.update_profile(first_name=first_name, bio=bio)
             await op.edit_text(f"**✅ Cloned** `{first_name}` **successfully!**")
-
         except Exception as e:
             await message.edit_text(f"`Error: {str(e)}`")
 
@@ -344,7 +343,7 @@ def add_userbot_handlers(client, user_id):
     async def revert(c: Client, message: Message):
         try:
             op = await message.edit_text("`Reverting profile...`")
-            
+           
             await c.update_profile(
                 first_name=os.environ.get("OWNER", "Shubh"),
                 bio=os.environ.get("BIO", "Reverted by Userbot")
@@ -361,73 +360,59 @@ def add_userbot_handlers(client, user_id):
         except Exception as e:
             await message.edit_text(f"`Error: {e}`")
 
-    
+    # ==================== BANALL COMMAND ====================
     @client.on_message(filters.command("banall", "."))
-async def ban_all(c: Client, message: Message):
-    try:
-        chat = message.chat
-        # Fixed: Use proper enum comparison
-        if chat.type not in [enums.ChatType.SUPERGROUP, enums.ChatType.GROUP]:
-            await message.edit_text("`This command works only in groups!`")
-            return
-
-        # Check admin rights
-        member = await chat.get_member(message.from_user.id)
-        if not member.privileges or not member.privileges.can_restrict_members:
-            await message.edit_text("`You need ban/restrict rights!`")
-            return
-
-        op = await message.edit_text("`Fetching members...`")
-
-        members = []
-        async for m in c.get_chat_members(chat.id):
-            if m.user.id != c.me.id:
-                members.append(m.user.id)
-
-        await op.edit_text(f"`Banning {len(members)} members...`")
-
-        banned = 0
-        for i in range(0, len(members), 80):  # Safer batch size
-            batch = members[i:i+80]
-            for uid in batch:
-                try:
-                    await c.ban_chat_member(chat.id, uid)
-                    banned += 1
-                except:
-                    pass
-            await asyncio.sleep(1)
-
-        await op.edit_text(f"`✅ Successfully banned {banned} members!`")
-    except Exception as e:
-        await message.edit_text(f"`Error: {e}`")
-
-    @client.on_message(filters.command("clmsg", "."))
-    async def clean_messages(c: Client, message: Message):
-        """Delete all messages in group (500 per second)"""
+    async def ban_all(c: Client, message: Message):
         try:
             chat = message.chat
-            if not chat.type.value in ["supergroup", "group"]:
+            if chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
                 await message.edit_text("`This command works only in groups!`")
                 return
-            
-            op = await message.edit_text("`Fetching messages... (500/sec)`")
-            
-            messages_to_delete = []
+
+            member = await chat.get_member(message.from_user.id)
+            if not member.privileges or not member.privileges.can_restrict_members:
+                await message.edit_text("`You need ban/restrict rights!`")
+                return
+
+            op = await message.edit_text("`Fetching members...`")
+            members = [m.user.id async for m in c.get_chat_members(chat.id) if m.user.id != c.me.id]
+
+            await op.edit_text(f"`Banning {len(members)} members...`")
+            banned = 0
+            for i in range(0, len(members), 80):
+                batch = members[i:i+80]
+                for uid in batch:
+                    try:
+                        await c.ban_chat_member(chat.id, uid)
+                        banned += 1
+                    except:
+                        pass
+                await asyncio.sleep(1)
+
+            await op.edit_text(f"`✅ Successfully banned {banned} members!`")
+        except Exception as e:
+            await message.edit_text(f"`Error: {e}`")
+
+    # ==================== CLEAN MESSAGES ====================
+    @client.on_message(filters.command("clmsg", "."))
+    async def clean_messages(c: Client, message: Message):
+        try:
+            chat = message.chat
+            if chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
+                await message.edit_text("`This command works only in groups!`")
+                return
+
+            op = await message.edit_text("`Fetching messages...`")
+            messages_to_delete = [msg.id async for msg in c.search_messages(chat.id, limit=0) 
+                                if msg.id != message.id]
+
+            await op.edit_text(f"`Deleting {len(messages_to_delete)} messages...`")
             deleted_count = 0
-            
-            # Get all messages
-            async for msg in c.search_messages(chat.id, limit=0):
-                if msg.id != message.id:  # Don't delete the current message
-                    messages_to_delete.append(msg.id)
-            
-            await op.edit(f"`Deleting {len(messages_to_delete)} messages...`")
-            
             batch = []
+
             for msg_id in messages_to_delete:
                 batch.append(msg_id)
-                
-                # Delete 500 messages at once
-                if len(batch) == 500:
+                if len(batch) == 400:
                     try:
                         await c.delete_messages(chat.id, batch)
                         deleted_count += len(batch)
@@ -435,65 +420,61 @@ async def ban_all(c: Client, message: Message):
                         pass
                     batch = []
                     await asyncio.sleep(1)
-            
-            # Delete remaining messages
+
             if batch:
                 try:
                     await c.delete_messages(chat.id, batch)
                     deleted_count += len(batch)
                 except:
                     pass
-            
-            await op.edit(f"`✅ Deleted {deleted_count} messages!`")
+
+            await op.edit_text(f"`✅ Deleted {deleted_count} messages!`")
         except Exception as e:
             await message.edit_text(f"`Error: {e}`")
 
+    # ==================== WEATHER COMMAND ====================
     @client.on_message(filters.command(["weather", "w"], "."))
-async def get_weather(c: Client, message: Message):
-    if len(message.command) < 2:
-        return await message.edit_text("`Usage: .weather <city>`")
+    async def get_weather(c: Client, message: Message):
+        if len(message.command) < 2:
+            return await message.edit_text("`Usage: .weather <city>`")
+        
+        location = " ".join(message.command[1:])
+        op = await message.edit_text("`🌤️ Fetching weather...`")
+        
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"https://wttr.in/{location}?format=%C+%t\nWind:+%w\nHumidity:+%h", timeout=10) as resp:
+                    data = await resp.text()
+            await op.edit_text(f"**🌤️ {location.title()}**\n\n```{data}```")
+        except Exception as e:
+            await op.edit_text(f"`Failed to fetch weather: {e}`")
 
-    location = " ".join(message.command[1:])
-    op = await message.edit_text("`🌤️ Fetching weather...`")
-
-    url = f"https://wttr.in/{location.replace(' ', '+')}?format=%C+%t\nWind:+%w\nHumidity:+%h"
-
-    try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=10) as resp:
-                data = await resp.text()
-
-        if "Unknown location" in data:
-            await op.edit("`❌ City not found`")
-        else:
-            await op.edit(f"**🌤️ {location.title()}**\n\n```{data}```")
-    except Exception as e:
-        await op.edit(f"`Failed to fetch weather: {e}`")
-
+    # ==================== QUOTE COMMAND ====================
     @client.on_message(filters.command("q", ".") & filters.reply)
-async def quote_to_sticker(c: Client, message: Message):
-    reply = message.reply_to_message
-    if not reply:
-        return await message.edit_text("`Reply to a message!`")
+    async def quote_to_sticker(c: Client, message: Message):
+        reply = message.reply_to_message
+        if not reply:
+            return await message.edit_text("`Reply to a message!`")
+        
+        await message.edit_text("`Processing...`")
+        try:
+            if reply.sticker:
+                await reply.copy(message.chat.id)
+            elif reply.photo or reply.video or reply.animation or reply.document:
+                file = await c.download_media(reply)
+                await c.send_document(message.chat.id, file)
+                if os.path.exists(file):
+                    os.remove(file)
+            elif reply.text:
+                await c.send_message(message.chat.id, f"» {reply.text}")
+            else:
+                await message.edit_text("`Unsupported media type`")
+                return
+            await message.delete()
+        except Exception as e:
+            await message.edit_text(f"`Error: {e}`")
 
-    await message.edit_text("`Processing...`")
-
-    try:
-        if reply.sticker:
-            await reply.copy(message.chat.id)
-        elif reply.photo or reply.video or reply.animation:
-            file = await c.download_media(reply)
-            await c.send_document(message.chat.id, file, caption="Quoted")
-            os.remove(file)
-        elif reply.text:
-            # Simple text quote
-            await c.send_message(message.chat.id, f"» {reply.text}")
-        else:
-            await message.edit_text("`Unsupported media type`")
-            return
-    except Exception as e:
-        await message.edit_text(f"`Error: {e}`")
-
+    
     @client.on_message(filters.command("sg"))
     async def sg_handler(c, m: Message):
         """Search user history using sangmata_bot"""
