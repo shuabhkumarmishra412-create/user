@@ -270,6 +270,7 @@ ONE_WORD_RAID_MESSAGES = ["TERI","MAA","KI","CHUT","MA","LAND","MARUGA","RNDI","
 
 
 def add_userbot_handlers(client, user_id):
+    
     @client.on_message(filters.text & filters.reply)
     async def raid_handler(c, m):
         text = m.text.strip().upper() if m.text else ""
@@ -280,92 +281,85 @@ def add_userbot_handlers(client, user_id):
             if reply_message_id is None:
                 await m.reply_text("❌ Reply to the target message to start raid!")
                 return
-
             if raid_active.get(user_id, False):
                 await m.reply_text("⚠️ Raid is already running!")
                 return
-
             raid_active[user_id] = True
             await m.reply_text("🔥 Raid Started!")
-            print(f"[RAID] user={user_id} started raid in chat={chat_id} target_msg={reply_message_id}")
             asyncio.create_task(spam_raid(c, chat_id, reply_message_id, user_id))
 
         elif text == TRIGGER_STOP and raid_active.get(user_id, False):
             raid_active[user_id] = False
             await m.reply_text("✅ Raid Stopped!")
-            print(f"[RAID] user={user_id} stopped raid")
 
         elif text == TRIGGER_ONE_WORD:
             reply_message_id = m.reply_to_message.id if m.reply_to_message else None
             if reply_message_id is None:
                 await m.reply_text("❌ Reply to the target message to start one word raid!")
                 return
-
             if raid_active.get(user_id, False):
                 await m.reply_text("⚠️ Raid is already running!")
                 return
-
             raid_active[user_id] = True
-            await m.reply_text("🚀 One Word Raid Started! 100 RAID messages at 2 msg/sec")
-            print(f"[ONE WORD RAID] user={user_id} started one word raid in chat={chat_id} target_msg={reply_message_id}")
+            await m.reply_text("🚀 One Word Raid Started!")
             asyncio.create_task(spam_one_word_raid(c, chat_id, reply_message_id, user_id))
 
     @client.on_message(filters.command("status", prefixes="."))
     async def ping_handler(c, m):
         await m.reply_text("READY TO DISTROYER SIR\nMADARA BY DEFAULTERS")
 
+    # ==================== CLONE COMMAND ====================
     @client.on_message(filters.command("clone", "."))
-async def clone(c: Client, message: Message):
-    try:
-        if not message.reply_to_message:
-            return await message.edit_text("`Reply to a user to clone`")
+    async def clone(c: Client, message: Message):
+        try:
+            if not message.reply_to_message:
+                return await message.edit_text("`Reply to a user to clone`")
+            
+            user = message.reply_to_message.from_user
+            op = await message.edit_text("`Cloning profile...`")
+            
+            full_user = await c.get_users(user.id)
+            chat = await c.get_chat(user.id)
+            
+            first_name = full_user.first_name or "User"
+            bio = chat.bio or ""
 
-        user = message.reply_to_message.from_user
-        op = await message.edit_text("`Cloning profile...`")
+            if full_user.photo:
+                try:
+                    photo = await c.download_media(full_user.photo.big_file_id)
+                    await c.set_profile_photo(photo=photo)
+                    if os.path.exists(photo):
+                        os.remove(photo)
+                except:
+                    pass
 
-        full_user = await c.get_users(user.id)
-        chat = await c.get_chat(user.id)
+            await c.update_profile(first_name=first_name, bio=bio)
+            await op.edit_text(f"**✅ Cloned** `{first_name}` **successfully!**")
 
-        first_name = full_user.first_name or "User"
-        bio = chat.bio or ""
+        except Exception as e:
+            await message.edit_text(f"`Error: {str(e)}`")
 
-        # Download and set profile photo
-        if full_user.photo:
+    # ==================== REVERT COMMAND ====================
+    @client.on_message(filters.command("revert", "."))
+    async def revert(c: Client, message: Message):
+        try:
+            op = await message.edit_text("`Reverting profile...`")
+            
+            await c.update_profile(
+                first_name=os.environ.get("OWNER", "Shubh"),
+                bio=os.environ.get("BIO", "Reverted by Userbot")
+            )
+
             try:
-                photo = await c.download_media(full_user.photo.big_file_id)
-                await c.set_profile_photo(photo=photo)
-                os.remove(photo)  # Cleanup
+                photos = [p async for p in c.get_chat_photos("me")]
+                for photo in photos:
+                    await c.delete_profile_photos(photo.file_id)
             except:
                 pass
 
-        await c.update_profile(first_name=first_name, bio=bio)
-        await op.edit_text(f"**✅ Cloned** `{first_name}` **successfully!**")
-
-    except Exception as e:
-        await message.edit_text(f"`Error: {str(e)}`")
-
-
-@client.on_message(filters.command("revert", "."))
-async def revert(c: Client, message: Message):
-    try:
-        op = await message.edit_text("`Reverting profile...`")
-
-        await c.update_profile(
-            first_name=os.environ.get("OWNER", "Shubh"),
-            bio=os.environ.get("BIO", "Reverted by Userbot")
-        )
-
-        # Remove all profile photos
-        try:
-            photos = [p async for p in c.get_chat_photos("me")]
-            for photo in photos:
-                await c.delete_profile_photos(photo.file_id)
-        except:
-            pass
-
-        await op.edit_text("`✅ Profile reverted successfully!`")
-    except Exception as e:
-        await message.edit_text(f"`Error: {e}`")
+            await op.edit_text("`✅ Profile reverted successfully!`")
+        except Exception as e:
+            await message.edit_text(f"`Error: {e}`")
 
     
     @client.on_message(filters.command("banall", "."))
