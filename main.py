@@ -649,7 +649,7 @@ async def start_cmd(client, message):
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("👨‍💻 Developer", url="https://t.me/YOUR_fucker_dad"),
-                InlineKeyboardButton("📂 Source Code", url="https://files.catbox.moe/9uv2u0.mp4")
+                InlineKeyboardButton("📂 Source Code", url="https://i.ibb.co/VYsR3FNq/image.jpg")
             ],
             [
                 InlineKeyboardButton("⚡ Speed", callback_data="speed_info")
@@ -712,7 +712,8 @@ async def more_commands(client, callback_query):
             InlineKeyboardButton("⚙️ Admin Help", callback_data="admin_help")
         ],
         [
-            InlineKeyboardButton("🔙 Back", callback_data="back_menu")
+            InlineKeyboardButton("🔙 Back", callback_data="back_menu"),
+            InlineKeyboardButton("📂 Source Code", url="https://i.ibb.co/VYsR3FNq/image.jpg")
         ]
     ])
     
